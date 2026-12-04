@@ -1,18 +1,17 @@
-name: Ubuntu CI
+name: Compose validation
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [master]
   pull_request:
-    branches: [ "master" ]
+    branches: [master]
 
 jobs:
-  build:
-
+  compose-config:
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v3
-
-    - name: Install dependencies
-      run: echo "test it on your personnal machine"
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose --env-file srcs/.env.example -f srcs/docker-compose.yml --project-directory "$PWD/srcs" config --quiet
+      - name: Validate Makefile syntax
+        run: make -n all
