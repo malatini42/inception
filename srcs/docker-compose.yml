@@ -1,13 +1,18 @@
 networks:
   backend:
 
+volumes:
+  mariadb_data:
+  wordpress_data:
+  nginx_logs:
+
 services:
   nginx:
     container_name: nginx
     build: ./requirements/nginx
     volumes:
-      - ~/Documents/inception/srcs/requirements/nginx/log:/var/log/nginx
-      - ~/Documents/inception/srcs/requirements/wordpress/website:/var/www/html
+      - nginx_logs:/var/log/nginx
+      - wordpress_data:/var/www/html
     networks:
       - backend
     ports:
@@ -24,7 +29,7 @@ services:
       - mariadb
     build: ./requirements/wordpress
     volumes:
-      - ~/Documents/inception/srcs/requirements/wordpress/website:/var/www/html
+      - wordpress_data:/var/www/html
     networks:
       - backend
     environment:
@@ -46,7 +51,7 @@ services:
     container_name: mariadb
     build: ./requirements/mariadb
     volumes:
-      - ~/Documents/inception/srcs/requirements/mariadb/data:/var/lib/mysql
+      - mariadb_data:/var/lib/mysql
     networks:
       - backend
     environment:
