@@ -1,44 +1,46 @@
-NAME			= inception
+COMPOSE_FILE := ./srcs/docker-compose.yml
+PROJECT_DIR ?= $(CURDIR)/srcs
+DOCKER_COMPOSE ?= docker compose -f $(COMPOSE_FILE) --project-directory "$(PROJECT_DIR)" --env-file "$(PROJECT_DIR)/.env"
 
-DOCKER_COMPOSE	= docker compose -f ./srcs/docker-compose.yml
+.PHONY: all build up down pause unpause ps re clean fclean config setup test integration
 
-DOCKER			= docker
+all: up
 
-all:			macos
-				${DOCKER_COMPOSE} build
-				${DOCKER_COMPOSE} up -d
+setup:
+	sh srcs/setup.sh
 
-macos:
-				echo "127.0.0.1 malatini.42.fr" >> /etc/hosts
-				echo "127.0.0.1 www.malatini.42.fr" >> /etc/hosts
+build: setup
+	$(DOCKER_COMPOSE) build
 
-ls:
-				${DOCKER} ps -a
+up: setup
+	$(DOCKER_COMPOSE) up -d --build --wait --wait-timeout 120
 
-build: 
-				${DOCKER_COMPOSE} build
-
-up:
-				${DOCKER_COMPOSE} up -d
-	
 down:
-				${DOCKER_COMPOSE} down
+	$(DOCKER_COMPOSE) down
 
 pause:
-				${DOCKER_COMPOSE} pause
+	$(DOCKER_COMPOSE) pause
 
 unpause:
-				${DOCKER_COMPOSE} unpause
+	$(DOCKER_COMPOSE) unpause
 
-clean:			down
-				rm -rf ~/Documents/inception/srcs/requirements/nginx/log/*
-				rm -rf ~/Documents/inception/srcs/requirements/mariadb/data
-				rm -rf ~/Documents/inception/srcs/requirements/wordpress/website
-				${DOCKER_COMPOSE} down -v --rmi all --remove-orphans
+ps:
+	$(DOCKER_COMPOSE) ps -a
 
-fclean: 		clean
-				${DOCKER} system prune -f
+config: setup
+	$(DOCKER_COMPOSE) config --quiet
 
-re:				fclean all
+# Stops containers and removes the network; named data volumes are preserved.
+clean: down
 
-.PHONY:			linux stop clean prune all build up
+# Compatibility alias for clean; does not prune Docker resources globally.
+fclean: clean
+
+re: down
+	$(MAKE) up
+
+test:
+	sh tests/check.sh
+
+integration:
+	sh tests/integration.sh

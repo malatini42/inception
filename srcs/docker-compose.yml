@@ -1,57 +1,84 @@
 networks:
   backend:
 
+volumes:
+  mariadb_data:
+  wordpress_data:
+  nginx_logs:
+  tls:
+
 services:
   nginx:
-    container_name: nginx
     build: ./requirements/nginx
     volumes:
-      - ~/Documents/inception/srcs/requirements/nginx/log:/var/log/nginx
-      - ~/Documents/inception/srcs/requirements/wordpress/website:/var/www/html
+      - tls:/etc/nginx/ssl
+      - nginx_logs:/var/log/nginx
+      - wordpress_data:/var/www/html:ro
     networks:
       - backend
     ports:
-      - '443:443'
+      - "127.0.0.1:${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME:?Missing DOMAIN_NAME}
     expose:
       - '443'
     depends_on:
-      - wordpress
-    restart: always
+      wordpress:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-check-certificate", "-qO", "/dev/null", "https://127.0.0.1/wp-login.php"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    restart: unless-stopped
 
   wordpress:
-    container_name: wordpress
     depends_on:
-      - mariadb
+      mariadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "SCRIPT_NAME=/fpm-ping SCRIPT_FILENAME=/fpm-ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
     build: ./requirements/wordpress
     volumes:
-      - ~/Documents/inception/srcs/requirements/wordpress/website:/var/www/html
+      - wordpress_data:/var/www/html
     networks:
       - backend
     environment:
-      MYSQL_HOST: ${MYSQL_HOST}
-      WP_DATABASE_NAME: ${WP_DATABASE_NAME}
-      WP_DATABASE_USR: ${WP_DATABASE_USR}
-      WP_DATABASE_PWD: ${WP_DATABASE_PWD}
-      DOMAIN_NAME: ${DOMAIN_NAME}
-      WP_TITLE: ${WP_TITLE}
-      WP_ADMIN_USR: ${WP_ADMIN_USR}
-      WP_ADMIN_PWD: ${WP_ADMIN_PWD}
-      WP_ADMIN_EMAIL: ${WP_ADMIN_EMAIL}
-      WP_USR: ${WP_USR}
-      WP_PWD: ${WP_PWD}
-      WP_EMAIL: ${WP_EMAIL}
-    restart: always
+      MYSQL_HOST: ${MYSQL_HOST:?Missing MYSQL_HOST}
+      WP_DATABASE_NAME: ${WP_DATABASE_NAME:?Missing WP_DATABASE_NAME}
+      WP_DATABASE_USR: ${WP_DATABASE_USR:?Missing WP_DATABASE_USR}
+      WP_DATABASE_PWD: ${WP_DATABASE_PWD:?Missing WP_DATABASE_PWD}
+      DOMAIN_NAME: ${DOMAIN_NAME:?Missing DOMAIN_NAME}
+      SITE_URL: "https://${DOMAIN_NAME}:${HTTPS_PORT:-443}"
+      WP_TITLE: ${WP_TITLE:?Missing WP_TITLE}
+      WP_ADMIN_USR: ${WP_ADMIN_USR:?Missing WP_ADMIN_USR}
+      WP_ADMIN_PWD: ${WP_ADMIN_PWD:?Missing WP_ADMIN_PWD}
+      WP_ADMIN_EMAIL: ${WP_ADMIN_EMAIL:?Missing WP_ADMIN_EMAIL}
+      WP_USR: ${WP_USR:?Missing WP_USR}
+      WP_PWD: ${WP_PWD:?Missing WP_PWD}
+      WP_EMAIL: ${WP_EMAIL:?Missing WP_EMAIL}
+    restart: unless-stopped
 
   mariadb:
-    container_name: mariadb
     build: ./requirements/mariadb
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$WP_DATABASE_PWD" mariadb --protocol=tcp -h127.0.0.1 -u"$$WP_DATABASE_USR" "$$WP_DATABASE_NAME" -e "SELECT 1" >/dev/null']
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
     volumes:
-      - ~/Documents/inception/srcs/requirements/mariadb/data:/var/lib/mysql
+      - mariadb_data:/var/lib/mysql
     networks:
       - backend
     environment:
-      MYSQL_ROOT_PWD: ${MYSQL_ROOT_PWD}
-      WP_DATABASE_NAME: ${WP_DATABASE_NAME}
-      WP_DATABASE_USR: ${WP_DATABASE_USR}
-      WP_DATABASE_PWD: ${WP_DATABASE_PWD}
-    restart: always
+      MYSQL_ROOT_PWD: ${MYSQL_ROOT_PWD:?Missing MYSQL_ROOT_PWD}
+      WP_DATABASE_NAME: ${WP_DATABASE_NAME:?Missing WP_DATABASE_NAME}
+      WP_DATABASE_USR: ${WP_DATABASE_USR:?Missing WP_DATABASE_USR}
+      WP_DATABASE_PWD: ${WP_DATABASE_PWD:?Missing WP_DATABASE_PWD}
+    restart: unless-stopped

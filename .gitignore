@@ -1,3 +1,5 @@
-./srcs/requirements/nginx/log/*
-./srcs/requirements/mariadb/data
-./srcs/requirements/wordpress/website
+srcs/.env
+srcs/requirements/nginx/log/*
+!srcs/requirements/nginx/log/.gitkeep
+srcs/.env.*
+!srcs/.env.example

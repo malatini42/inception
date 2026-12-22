@@ -1,18 +1,12 @@
-name: Ubuntu CI
-
-on:
-  push:
-    branches: [ "master" ]
-  pull_request:
-    branches: [ "master" ]
-
+name: Inception
+on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  build:
-
+  integration:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
-    - uses: actions/checkout@v3
-
-    - name: Install dependencies
-      run: echo "test it on your personnal machine"
+      - uses: actions/checkout@v4
+      - run: make test
+      - run: make integration

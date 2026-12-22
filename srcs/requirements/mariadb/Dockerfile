@@ -1,9 +1,4 @@
-FROM    alpine:3.13
-
-RUN     apk update && apk upgrade && apk add --no-cache \
-        mariadb \
-        mariadb-client
-        
-COPY    script/configure.sh /tmp/configure.sh
-
-ENTRYPOINT ["sh", "/tmp/configure.sh"]
+FROM alpine:3.23
+RUN apk add --no-cache mariadb mariadb-client
+COPY script/configure.sh /usr/local/bin/configure
+ENTRYPOINT ["sh", "/usr/local/bin/configure"]
