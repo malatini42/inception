@@ -1,34 +1,47 @@
-# inception 📚
+# 🐳 Inception · 42
 
-inception - 2022 (Common Core).
+**Projet du tronc commun validé le 7 janvier 2022.** [Vidéo historique](https://youtu.be/wGJFx-H6KX8) · [Correctifs expliqués](correctif.md)
 
-- Actual Status : validated (07/01/2022)
+Après ft_server, j’ai séparé le site en trois services. Pour afficher une page, le navigateur établit une connexion HTTPS avec Nginx. Celui-ci lit les fichiers statiques ou passe la requête PHP à WordPress. Seul WordPress a besoin d’accéder à la base.
 
-I updated the project since its validation.
-The version is currently working on my own macbook without any VM.
-
-## Configuration and data
-
-Docker Desktop is required on macOS; Docker Engine with the Compose plugin works on Linux. Add the project domain to your local hosts file if you want to browse the site.
-
-Create the local Compose configuration from the template before starting the stack:
-
-```sh
-cp srcs/.env.example srcs/.env
+```mermaid
+flowchart LR
+  A[Navigateur] -->|HTTPS| B[Nginx]
+  B -->|FastCGI| C[WordPress et PHP-FPM]
+  C -->|SQL| D[MariaDB]
 ```
 
-Replace every sample password in `srcs/.env` with a unique local value. The real
-configuration is ignored by Git. Docker Compose stores MariaDB, WordPress files, and Nginx logs
-in named volumes. `make config` validates the rendered Compose configuration. `make clean` stops and removes containers and the project
-network while preserving those volumes; remove volumes explicitly with
-`docker compose -f srcs/docker-compose.yml down -v` only when you intend to erase
-all database and site data.
+## 🚀 Premier lancement local
 
-[Watch](https://youtu.be/wGJFx-H6KX8)
+Prévoir Docker avec Compose v2 récent ou ultérieur, Make, OpenSSL et un shell POSIX. Sous Windows, utiliser Ubuntu dans WSL 2 avec l’intégration Docker Desktop.
 
-<img width="1433" alt="inception" src="https://github.com/malatinipro/inception/assets/77189438/fb84c467-d88d-478e-ae49-0f9d093adeaf">
-<img width="1437" alt="comment" src="https://github.com/malatinipro/inception/assets/77189438/1d3ec130-cf06-4fd7-bb4f-e5f6936e7a20">
-<img width="1439" alt="images" src="https://github.com/malatinipro/inception/assets/77189438/73f09200-2472-415c-96c3-8cd2fea726f5">
+```sh
+make
+make ps
+```
 
-Thanks @raccoman for your great example repository.
-![Alt text](/inception.png?raw=true 'Inception')
+Ouvrir [le site local](https://localhost) ou [la connexion](https://localhost/wp-login.php). Le certificat est autosigné et le navigateur prévient que son autorité est inconnue. Ce montage est destiné au développement local.
+
+Au premier démarrage, `srcs/setup.sh` crée `srcs/.env` avec quatre mots de passe aléatoires. Le fichier est ignoré par Git. Consulter localement `WP_ADMIN_USR` et `WP_ADMIN_PWD` pour se connecter. Ne jamais publier ce fichier. Un fichier existant est conservé.
+
+Si le port 443 est occupé, exécuter `make setup` puis régler `HTTPS_PORT=8443` dans `srcs/.env` **avant la première installation**. Ouvrir ensuite https://localhost:8443. Pour retrouver le domaine de l’école, définir `DOMAIN_NAME=malatini.42.fr` et le faire pointer vers 127.0.0.1 dans le fichier hosts avant la création du site.
+
+## 🧭 Repères
+
+| Commande | Effet |
+| --- | --- |
+| `make config` | Valide la configuration sans afficher les mots de passe |
+| `make test` | Vérifie les scripts et la génération de la configuration |
+| `make integration` | Crée une installation isolée, vérifie le site et les données après redémarrage, puis supprime cette installation |
+| `make clean` | Retire les conteneurs et le réseau du projet en gardant les volumes |
+| `make re` | Recrée les conteneurs et attend les contrôles de santé |
+
+Le test d’intégration utilise le port 18443. Pour le changer, lancer `make integration TEST_PORT=19443`. GitHub Actions se déclenche manuellement.
+
+**Données existantes.** Sauvegarder la base et les fichiers avant de changer de version. Les réglages de la base, des comptes et de l’adresse du site sont appliqués à l’installation. Modifier le fichier après coup ne migre pas une base existante. Conserver les anciens volumes séparément si l’on repart sur une installation neuve.
+
+## 📷 À l’époque
+
+Merci à @raccoman pour son exemple de projet.
+
+![Aperçu historique d’Inception](inception.png)

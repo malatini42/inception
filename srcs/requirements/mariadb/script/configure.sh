@@ -1,42 +1,36 @@
 #!/bin/sh
-
-if [ ! -d "/run/mysqld" ]; then
-	mkdir -p /run/mysqld
-	chown -R mysql:mysql /run/mysqld
+set -eu
+mkdir -p /run/mysqld
+chown mysql:mysql /run/mysqld /var/lib/mysql
+# Only retry provisioning on volumes initialized by this script.
+marker=/var/lib/mysql/.inception-provisioning
+if [ ! -d /var/lib/mysql/mysql ] || [ -f "$marker" ]; then
+    case "$WP_DATABASE_NAME:$WP_DATABASE_USR" in
+        *[!a-zA-Z0-9_:]*|*:*:*) echo 'Invalid database identifier' >&2; exit 1 ;;
+    esac
+    # Provision through a private socket before accepting network connections.
+    touch "$marker"
+    if [ ! -d /var/lib/mysql/mysql ]; then
+        mariadb-install-db --user=mysql --datadir=/var/lib/mysql --skip-test-db >/dev/null
+    fi
+    mariadbd --user=mysql --skip-networking &
+    pid=$!
+    trap 'kill "$pid" 2>/dev/null || true' EXIT
+    mariadb-admin --wait=30 ping --silent
+    # Quote literal apostrophes with backslash escaping disabled for this session.
+    root_pwd=$(printf %s "$MYSQL_ROOT_PWD" | sed "s/'/''/g")
+    user_pwd=$(printf %s "$WP_DATABASE_PWD" | sed "s/'/''/g")
+    mariadb <<SQL
+SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';
+CREATE DATABASE IF NOT EXISTS \`$WP_DATABASE_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '$WP_DATABASE_USR'@'%' IDENTIFIED BY '$user_pwd';
+ALTER USER '$WP_DATABASE_USR'@'%' IDENTIFIED BY '$user_pwd';
+GRANT ALL PRIVILEGES ON \`$WP_DATABASE_NAME\`.* TO '$WP_DATABASE_USR'@'%';
+SET PASSWORD FOR 'root'@'localhost' = PASSWORD('$root_pwd');
+SQL
+    kill "$pid"
+    wait "$pid"
+    trap - EXIT
+    rm -f "$marker"
 fi
-
-if [ ! -d "/var/lib/mysql/mysql" ]; then
-	
-	chown -R mysql:mysql /var/lib/mysql
-
-	# init database
-	mysql_install_db --basedir=/usr --datadir=/var/lib/mysql --user=mysql --rpm > /dev/null
-
-	tfile=`mktemp`
-	if [ ! -f "$tfile" ]; then
-		return 1
-	fi
-	cat << EOF > $tfile
-USE mysql;
-FLUSH PRIVILEGES;
-
-DELETE FROM	mysql.user WHERE User='';
-DROP DATABASE test;
-DELETE FROM mysql.db WHERE Db='test';
-DELETE FROM mysql.user WHERE User='root' AND Host NOT IN ('localhost', '127.0.0.1', '::1');
-
-ALTER USER 'root'@'localhost' IDENTIFIED BY '$MYSQL_ROOT_PWD';
-
-CREATE DATABASE $WP_DATABASE_NAME CHARACTER SET utf8 COLLATE utf8_general_ci;
-CREATE USER '$WP_DATABASE_USR'@'%' IDENTIFIED by '$WP_DATABASE_PWD';
-GRANT ALL PRIVILEGES ON $WP_DATABASE_NAME.* TO '$WP_DATABASE_USR'@'%';
-
-FLUSH PRIVILEGES;
-EOF
-	/usr/bin/mysqld --user=mysql --bootstrap < $tfile
-fi
-
-sed -i "s|skip-networking|# skip-networking|g" /etc/my.cnf.d/mariadb-server.cnf
-sed -i "s|.*bind-address\s*=.*|bind-address=0.0.0.0|g" /etc/my.cnf.d/mariadb-server.cnf
-
-exec /usr/bin/mysqld --user=mysql --console
+exec mariadbd --user=mysql --skip-networking=0 --bind-address=0.0.0.0
